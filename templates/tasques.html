@@ -966,6 +966,142 @@ function filtrarVistaEstat(estatDemanat) {
     }
 }
 </script>
+<script>
+/* Calendari propi amb dies ocupats de l'operari en groc (sense dependències externes) */
+(function () {
+  const MESOS = ['Gener','Febrer','Març','Abril','Maig','Juny','Juliol','Agost','Setembre','Octubre','Novembre','Desembre'];
+  const DIES = ['Dl','Dt','Dc','Dj','Dv','Ds','Dg'];
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const visual = d => pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear();
+  const parse = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+
+  const css = document.createElement('style');
+  css.textContent = `
+  .cal-pop{position:absolute;z-index:100000;background:#fff;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 12px 32px rgba(15,23,42,.25);padding:10px;width:292px;max-width:calc(100vw - 16px);font-family:inherit}
+  .cal-cap{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+  .cal-cap strong{font-size:14px;color:#1e3a8a}
+  .cal-nav{border:1px solid #e2e8f0;background:#f8fafc;border-radius:8px;width:34px;height:34px;font-size:18px;font-weight:700;color:#1e3a8a;cursor:pointer}
+  .cal-graella{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+  .cal-sem{font-size:11px;font-weight:700;color:#64748b;text-align:center;padding:3px 0}
+  .cal-dia{height:36px;border:1px solid transparent;border-radius:8px;background:#fff;font-size:13px;color:#0f172a;cursor:pointer}
+  .cal-dia:hover{background:#e0f2fe}
+  .cal-dia.altre{color:#94a3b8}
+  .cal-dia.avui{border-color:#1e3a8a}
+  .cal-dia.ocupat{background:#fde047;border-color:#facc15;color:#422006;font-weight:700}
+  .cal-dia.ocupat:hover{background:#facc15}
+  .cal-dia.triat{background:#1e3a8a;border-color:#1e3a8a;color:#fff;font-weight:700}
+  .cal-peu{display:flex;justify-content:space-between;gap:6px;margin-top:8px}
+  .cal-btn{border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;color:#334155;cursor:pointer}
+  .cal-nota{font-size:11px;color:#475569;margin-top:8px;line-height:1.35}
+  .cal-nota b{background:#fde047;border-radius:4px;padding:0 4px;color:#422006}
+  .cal-detall{font-size:11px;color:#422006;background:#fefce8;border:1px solid #fde68a;border-radius:8px;padding:6px 8px;margin-top:6px;white-space:pre-line}
+  `;
+  document.head.appendChild(css);
+
+  let obert = null;
+  function tancar() { if (obert) { obert.pop.remove(); document.removeEventListener('mousedown', obert.fora, true); document.removeEventListener('keydown', obert.tecla, true); obert = null; } }
+
+  function operarisTriats(ctx) {
+    return ctx.select ? Array.from(ctx.select.selectedOptions).map(o => o.value) : [];
+  }
+  function tasquesDia(ctx, dia) {
+    const ops = operarisTriats(ctx), r = [];
+    ops.forEach(op => (ctx.ocupacio[op] || []).forEach(t => {
+      if (ctx.exclou != null && String(t.x) === String(ctx.exclou)) return;
+      if (t.i <= dia && dia <= t.f) r.push(op + ': ' + t.t + (t.e ? ' (' + t.e + ')' : ''));
+    }));
+    return r;
+  }
+
+  function obrir(vis, ocult, ctx) {
+    tancar();
+    const pop = document.createElement('div'); pop.className = 'cal-pop';
+    let ref = parse(ocult.value) || new Date(); ref = new Date(ref.getFullYear(), ref.getMonth(), 1);
+    const avuiIso = iso(new Date());
+
+    function dibuixa() {
+      const triat = ocult.value, ops = operarisTriats(ctx);
+      pop.innerHTML = '';
+      const cap = document.createElement('div'); cap.className = 'cal-cap';
+      const mk = (t, f) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'cal-nav'; b.textContent = t; b.setAttribute('aria-label', t === '‹' ? 'Mes anterior' : 'Mes següent'); b.onclick = f; return b; };
+      const tit = document.createElement('strong'); tit.textContent = MESOS[ref.getMonth()] + ' ' + ref.getFullYear();
+      cap.append(mk('‹', () => { ref = new Date(ref.getFullYear(), ref.getMonth() - 1, 1); dibuixa(); }), tit,
+                 mk('›', () => { ref = new Date(ref.getFullYear(), ref.getMonth() + 1, 1); dibuixa(); }));
+      pop.appendChild(cap);
+      const g = document.createElement('div'); g.className = 'cal-graella';
+      DIES.forEach(d => { const e = document.createElement('div'); e.className = 'cal-sem'; e.textContent = d; g.appendChild(e); });
+      const desfas = (ref.getDay() + 6) % 7;                    // dilluns com a primer dia
+      const primer = new Date(ref.getFullYear(), ref.getMonth(), 1 - desfas);
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(primer.getFullYear(), primer.getMonth(), primer.getDate() + i), k = iso(d);
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = d.getDate(); b.dataset.dia = k;
+        b.className = 'cal-dia' + (d.getMonth() !== ref.getMonth() ? ' altre' : '') + (k === avuiIso ? ' avui' : '');
+        const ocup = tasquesDia(ctx, k);
+        if (ocup.length) { b.classList.add('ocupat'); b.title = ocup.join('\n'); b.dataset.detall = ocup.join('\n'); }
+        if (k === triat) b.classList.add('triat');
+        b.onclick = () => { ocult.value = k; vis.value = visual(d); ocult.dispatchEvent(new Event('change', { bubbles: true })); tancar(); };
+        const mostra = () => { det.textContent = ocup.length ? ocup.join('\n') : ''; det.style.display = ocup.length ? 'block' : 'none'; };
+        b.onmouseenter = mostra; b.onfocus = mostra;
+        g.appendChild(b);
+      }
+      pop.appendChild(g);
+      const det = document.createElement('div'); det.className = 'cal-detall'; det.style.display = 'none'; pop.appendChild(det);
+      const peu = document.createElement('div'); peu.className = 'cal-peu';
+      const bAvui = document.createElement('button'); bAvui.type = 'button'; bAvui.className = 'cal-btn'; bAvui.textContent = 'Avui';
+      bAvui.onclick = () => { const h = new Date(); ref = new Date(h.getFullYear(), h.getMonth(), 1); dibuixa(); };
+      const bEsb = document.createElement('button'); bEsb.type = 'button'; bEsb.className = 'cal-btn'; bEsb.textContent = 'Esborrar data';
+      bEsb.onclick = () => { ocult.value = ''; vis.value = ''; ocult.dispatchEvent(new Event('change', { bubbles: true })); tancar(); };
+      peu.append(bAvui, bEsb); pop.appendChild(peu);
+      const nota = document.createElement('div'); nota.className = 'cal-nota';
+      nota.innerHTML = ops.length ? '<b>Groc</b> = ' + (ops.length > 1 ? 'algun dels operaris triats ja té' : ops[0] + ' ja té') + ' tasques assignades.'
+                                  : 'Tria un operari per veure els dies que ja té tasques (<b>groc</b>).';
+      pop.appendChild(nota);
+    }
+    dibuixa();
+    document.body.appendChild(pop);
+    const r = vis.getBoundingClientRect();
+    const esq = Math.max(8, Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 8));
+    let dalt = r.bottom + window.scrollY + 4;
+    if (r.bottom + pop.offsetHeight + 8 > window.innerHeight && r.top > pop.offsetHeight + 8) dalt = r.top + window.scrollY - pop.offsetHeight - 4;
+    pop.style.left = esq + 'px'; pop.style.top = dalt + 'px';
+    const fora = e => { if (!pop.contains(e.target) && e.target !== vis) tancar(); };
+    const tecla = e => { if (e.key === 'Escape') tancar(); };
+    document.addEventListener('mousedown', fora, true); document.addEventListener('keydown', tecla, true);
+    obert = { pop, fora, tecla, render: dibuixa };
+  }
+
+  window.activarCalendari = function (formulari, ocupacio, excloure) {
+    const select = formulari.querySelector('select[name="operaris"]');
+    const ctx = { select, ocupacio: ocupacio || {}, exclou: excloure };
+    if (select) select.addEventListener('change', () => { if (obert) obert.render(); });
+    formulari.querySelectorAll('input[name="data_inici"], input[name="data_fi"]').forEach(ocult => {
+      const d0 = parse(ocult.value);
+      const vis = document.createElement('input');
+      vis.type = 'text'; vis.readOnly = true; vis.autocomplete = 'off'; vis.placeholder = 'dd/mm/aaaa';
+      vis.className = ocult.className + ' cursor-pointer'; vis.value = d0 ? visual(d0) : '';
+      vis.setAttribute('aria-label', ocult.name === 'data_fi' ? 'Data fi prevista' : 'Data inici');
+      ocult.type = 'hidden'; ocult.parentNode.insertBefore(vis, ocult);
+      vis.addEventListener('click', () => obrir(vis, ocult, ctx));
+      vis.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); obrir(vis, ocult, ctx); } });
+    });
+  };
+})();
+
+</script>
+<script>
+// Dies en groc = dies que l'operari (o operaris) triat ja té tasques assignades.
+const OCUPACIO_OPERARIS = {{ ocupacio|tojson }};
+document.addEventListener("DOMContentLoaded", function() {
+    const crear = document.querySelector('form[action="/afegir_tasca"]');
+    if (crear) activarCalendari(crear, OCUPACIO_OPERARIS, null);
+    const editar = document.querySelector('form[action="/editar_tasca"]');
+    if (editar) {
+        const idx = editar.querySelector('input[name="csv_index"]');
+        activarCalendari(editar, OCUPACIO_OPERARIS, idx ? idx.value : null);
+    }
+});
+</script>
 {% endblock %}
 
 
