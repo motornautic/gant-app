@@ -66,6 +66,10 @@
     summary.vaixell-sum::-webkit-details-marker { display: none; }
     details.vaixell[open] > summary .vaixell-fletxa { transform: rotate(90deg); }
     details.vaixell[open] > summary { border-bottom: 1px solid #e2e8f0; }
+    summary.tasca-sum { list-style: none; }
+    summary.tasca-sum::-webkit-details-marker { display: none; }
+    details.tasca-llista[open] > summary .tasca-fletxa { transform: rotate(90deg); }
+    details.tasca-llista[open] > summary { border-bottom: 1px solid #e2e8f0; }
   </style>
   {% set grups = grups_vaixells if grups_vaixells is defined else tasques|groupby('Embarcació') %}
   <p class="text-sm font-bold text-slate-600 px-1">⛵ {{ grups|length }} embarcació{{ 's' if grups|length != 1 }} amb tasques · toca una embarcació per veure'n les tasques</p>
@@ -87,9 +91,26 @@
         <span class="vaixell-fletxa text-blue-700 text-2xl font-bold transition-transform" aria-hidden="true">›</span>
       </div>
     </summary>
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 p-3 sm:p-4 bg-slate-50">
+    {% set multi = grup.list|length > 1 %}
+    <div class="{{ 'space-y-2' if multi else 'grid grid-cols-1 lg:grid-cols-2 gap-4' }} p-3 sm:p-4 bg-slate-50">
     {% for t in grup.list %}
-    <article class="bg-white border rounded-2xl shadow-sm p-4 space-y-4" id="tasca-{{ t.csv_index }}" data-cerca="{{ (t.Embarcació ~ ' ' ~ t.Titol_Tasca)|lower }}"{% if t.crono_actiu_operari %} data-crono-actiu="1"{% endif %}>
+    {% if multi %}
+    <details class="tasca-llista tasca-bloc bg-white border-2 border-slate-200 rounded-xl overflow-hidden" data-tasca="{{ t.csv_index }}" data-cerca="{{ (t.Embarcació ~ ' ' ~ t.Titol_Tasca)|lower }}">
+      <summary class="tasca-sum cursor-pointer select-none flex items-center justify-between gap-3 px-3 py-3 hover:bg-slate-50 transition">
+        <div class="min-w-0">
+          <p class="font-bold text-slate-900 leading-tight truncate">{{ t.Titol_Tasca }}</p>
+          <p class="text-xs text-slate-500 mt-0.5">📅 <strong class="text-slate-700">{{ t.Data_Inici|format_data if t.Data_Inici else 'Sense data' }}</strong>{% if t.Data_Fi %} → {{ t.Data_Fi|format_data }}{% endif %}</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+          {% if t.crono_actiu_operari %}<span class="text-xs font-bold px-2 py-1 rounded-lg bg-green-100 text-green-800">🟢</span>{% endif %}
+          {% if t.Prioritat == 'Urgent' %}<span class="text-xs font-bold px-2 py-1 rounded-lg bg-red-100 text-red-800">🔴</span>{% endif %}
+          <span class="text-xs font-bold px-2 py-1 rounded-lg {% if t.Estat == 'Finalitzada' %}bg-green-100 text-green-800{% elif t.Estat == 'Esperant Recanvi' %}bg-amber-100 text-amber-800{% elif t.Estat == 'En Curs' %}bg-blue-100 text-blue-800{% else %}bg-slate-100 text-slate-800{% endif %}">{{ t.Estat }}</span>
+          <span class="tasca-fletxa text-blue-700 text-2xl font-bold transition-transform" aria-hidden="true">›</span>
+        </div>
+      </summary>
+      <div class="p-3 bg-slate-50">
+    {% endif %}
+    <article class="bg-white border rounded-2xl shadow-sm p-4 space-y-4{% if not multi %} tasca-bloc{% endif %}" id="tasca-{{ t.csv_index }}"{% if not multi %} data-cerca="{{ (t.Embarcació ~ ' ' ~ t.Titol_Tasca)|lower }}"{% endif %}{% if t.crono_actiu_operari %} data-crono-actiu="1"{% endif %}>
       <div class="space-y-3">
         <div class="text-center border-b border-slate-100 pb-3">
           <a href="{{ url_for('embarcacions.fitxa_embarcacio', nom=t.Embarcació) }}" class="inline-block text-xl sm:text-2xl font-extrabold text-blue-900 leading-tight underline decoration-blue-300 underline-offset-4 hover:text-blue-600" title="Veure fitxa de l’embarcació">⛵ {{ t.Embarcació }} <span class="text-sm">↗</span></a>
@@ -196,6 +217,10 @@
         </div>
       </details>
     </article>
+    {% if multi %}
+      </div>
+    </details>
+    {% endif %}
     {% endfor %}
     </div>
   </details>
@@ -400,7 +425,7 @@ async function eliminarMaterialPendent(form, event) {
   const neteja = document.getElementById('cerca-neteja');
   const comptador = document.getElementById('cerca-comptador');
   const buit = document.getElementById('cerca-buit');
-  const targetes = Array.from(document.querySelectorAll('article[data-cerca]'));
+  const targetes = Array.from(document.querySelectorAll('.tasca-bloc'));
   const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
   // Embarcacions obertes: es recorden mentre duri la sessió (després de desar o finalitzar una tasca la pàgina es recarrega).
@@ -417,6 +442,21 @@ async function eliminarMaterialPendent(form, event) {
       || vaixells.length === 1;                            // només n'hi ha una
   }
   vaixells.forEach(d => { d.open = obertPerDefecte(d); });
+
+  // Tasques (quan l'embarcació en té més d'una): també es recorden les obertes.
+  const KEY_T = 'tasquesObertes';
+  let tObertes = new Set();
+  try { tObertes = new Set(JSON.parse(sessionStorage.getItem(KEY_T) || '[]')); } catch (e) {}
+  const llistes = Array.from(document.querySelectorAll('details.tasca-llista'));
+  llistes.forEach(d => {
+    d.open = tObertes.has(d.dataset.tasca)
+      || !!d.querySelector('[data-crono-actiu]')
+      || (hash && !!d.querySelector('[id="' + hash + '"]'));
+    d.querySelector('summary').addEventListener('click', () => {
+      if (d.open) tObertes.delete(d.dataset.tasca); else tObertes.add(d.dataset.tasca);
+      try { sessionStorage.setItem(KEY_T, JSON.stringify([...tObertes])); } catch (e) {}
+    });
+  });
 
   vaixells.forEach(d => {
     d.querySelector('summary').addEventListener('click', () => {
@@ -436,7 +476,7 @@ async function eliminarMaterialPendent(form, event) {
       if (ok) visibles++;
     });
     vaixells.forEach(d => {
-      const n = d.querySelectorAll('article:not(.hidden)').length;
+      const n = d.querySelectorAll('.tasca-bloc:not(.hidden)').length;
       d.classList.toggle('hidden', n === 0);
       if (n > 0) embarcacions++;
       d.open = q ? n > 0 : obertPerDefecte(d);   // en cercar, s'obren les coincidències
