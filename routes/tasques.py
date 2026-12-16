@@ -104,6 +104,37 @@ def cronometres_actius():
     return resposta
 
 @tasques_bp.route("/tasques", methods=["GET"])
+def _data_iso(valor):
+    """Accepta AAAA-MM-DD o DD/MM/AAAA i retorna una date (o None)."""
+    text = str(valor or "").strip()[:10]
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
+        try: return datetime.strptime(text, fmt).date()
+        except ValueError: pass
+    return None
+
+def _ocupacio_operaris(tasques):
+    """Dies amb tasques assignades per operari (per acolorir-los al calendari).
+    Compta les tasques vives: no les finalitzades, arxivades ni pressupostos."""
+    ocupacio = {}
+    for t in tasques:
+        if str(t.get("Estat", "")).strip() in ("Finalitzada", "Arxivada", "Pressupost"):
+            continue
+        inici = _data_iso(t.get("Data_Inici"))
+        if not inici:
+            continue
+        fi = _data_iso(t.get("Data_Fi")) or inici
+        if fi < inici:
+            fi = inici
+        if (fi - inici).days > 366:           # protecció davant d'una data errònia
+            fi = inici + timedelta(days=366)
+        registre = {"i": inici.isoformat(), "f": fi.isoformat(), "x": t.get("csv_index"),
+                    "t": str(t.get("Titol_Tasca", "") or "")[:60], "e": str(t.get("Embarcació", "") or "")[:40]}
+        for op in str(t.get("Operari", "") or "").split(","):
+            op = op.strip()
+            if op:
+                ocupacio.setdefault(op, []).append(registre)
+    return ocupacio
+
 def vista_tasques():
     df_tasques = carregar_tasques()
     df_emb = carregar_embarcacions()
@@ -159,6 +190,7 @@ def vista_tasques():
         tasques=tasques_llista, 
         embarcacions=embarcacions_llista, 
         operaris=operaris,
+        ocupacio=_ocupacio_operaris(tasques_llista),
         tasca_view=tasca_view,
         tasca_edit=tasca_edit
     )
