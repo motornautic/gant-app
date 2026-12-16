@@ -443,6 +443,7 @@ def vista_operari():
                 tasques_op.append(item)
 
     now_date = datetime.now().strftime("%Y-%m-%d")
+    grups_vaixells = _agrupar_tasques_per_embarcacio(tasques_op)
 
     # 🎯 ATENCIÓ: ARA CARREGA SEMPRE 'operari.html' PER AL PANELL MÒBIL D'OPERARIS
     response = make_response(render_template(
@@ -451,6 +452,7 @@ def vista_operari():
         operari_sel=operari_sel, 
         perfil=perfil_data, 
         tasques=tasques_op, 
+        grups_vaixells=grups_vaixells,
         confirm_idx=confirm_idx, 
         edit_reg_info=edit_reg_info, 
         articles=llista_articles, 
@@ -463,6 +465,40 @@ def vista_operari():
         
     return response
 
+
+def _norm_text(valor):
+    """Minúscules, sense accents ni espais sobrants (per comparar noms)."""
+    import unicodedata
+    t = unicodedata.normalize("NFD", str(valor or "").strip().lower())
+    return " ".join("".join(c for c in t if not unicodedata.combining(c)).split())
+
+def _es_tasca_final(nom):
+    """Embarcacions/tasques que han de sortir sempre les últimes: 'Taller' i 'Motornautic Dinar'."""
+    n = _norm_text(nom)
+    return n == "taller" or ("motornautic" in n and "dinar" in n)
+
+def _data_inici_ordenable(valor):
+    t = str(valor or "").strip()[:10]
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
+        try: return datetime.strptime(t, fmt).strftime("%Y-%m-%d")
+        except ValueError: pass
+    return "9999-12-31"          # sense data valida: al final del seu grup
+
+def _agrupar_tasques_per_embarcacio(tasques):
+    """Embarcacions ordenades per la data d'inici més propera; 'Taller' i 'Motornautic Dinar' al final.
+    Dins de cada embarcació, tasques per data d'inici (les de tipus Taller/Dinar, al final)."""
+    grups = {}
+    for t in tasques:
+        grups.setdefault(t.get("Embarcació", ""), []).append(t)
+    resultat = []
+    for nom, llista in grups.items():
+        llista.sort(key=lambda t: (_es_tasca_final(t.get("Titol_Tasca")), _data_inici_ordenable(t.get("Data_Inici"))))
+        normals = [t for t in llista if not _es_tasca_final(t.get("Titol_Tasca"))] or llista
+        primera = min(_data_inici_ordenable(t.get("Data_Inici")) for t in normals)
+        resultat.append({"grouper": nom, "list": llista, "primera_data": primera if primera != "9999-12-31" else "",
+                         "especial": _es_tasca_final(nom)})
+    resultat.sort(key=lambda g: (g["especial"], g["primera_data"] or "9999-12-31", _norm_text(g["grouper"])))
+    return resultat
 
 @operari_bp.route("/login_operari", methods=["POST"])
 def login_operari():
