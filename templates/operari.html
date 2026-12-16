@@ -67,18 +67,18 @@
     details.vaixell[open] > summary .vaixell-fletxa { transform: rotate(90deg); }
     details.vaixell[open] > summary { border-bottom: 1px solid #e2e8f0; }
   </style>
-  {% set grups = tasques|groupby('Embarcació') %}
+  {% set grups = grups_vaixells if grups_vaixells is defined else tasques|groupby('Embarcació') %}
   <p class="text-sm font-bold text-slate-600 px-1">⛵ {{ grups|length }} embarcació{{ 's' if grups|length != 1 }} amb tasques · toca una embarcació per veure'n les tasques</p>
   <div class="space-y-3" id="llista-vaixells">
   {% for grup in grups %}
   {% set n_urgents = grup.list|selectattr('Prioritat', 'equalto', 'Urgent')|list|length %}
   {% set n_crono = grup.list|selectattr('crono_actiu_operari')|list|length %}
   {% set n_recanvi = grup.list|selectattr('Estat', 'equalto', 'Esperant Recanvi')|list|length %}
-  <details class="vaixell bg-white border-2 border-blue-100 rounded-2xl shadow-sm overflow-hidden" data-vaixell="{{ grup.grouper|lower }}">
+  <details class="vaixell bg-white border-2 {{ 'border-slate-200' if grup.especial else 'border-blue-100' }} rounded-2xl shadow-sm overflow-hidden" data-vaixell="{{ grup.grouper|lower }}">
     <summary class="vaixell-sum cursor-pointer select-none flex items-center justify-between gap-3 p-4 hover:bg-blue-50 transition">
       <div class="min-w-0">
         <p class="text-lg sm:text-xl font-extrabold text-blue-900 leading-tight truncate">⛵ {{ grup.grouper }}</p>
-        <p class="text-xs text-slate-500 mt-0.5">{{ grup.list|length }} tasca{{ 's' if grup.list|length != 1 }}</p>
+        <p class="text-xs text-slate-500 mt-0.5">{{ grup.list|length }} tasca{{ 's' if grup.list|length != 1 }}{% if grup.primera_data %} · 📅 {{ 'Inici' if grup.list|length == 1 else 'Primera tasca' }}: <strong class="text-slate-700">{{ grup.primera_data|format_data }}</strong>{% endif %}</p>
       </div>
       <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
         {% if n_crono %}<span class="text-xs font-bold px-2 py-1 rounded-lg bg-green-100 text-green-800">🟢 En marxa</span>{% endif %}
