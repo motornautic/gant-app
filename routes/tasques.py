@@ -103,7 +103,6 @@ def cronometres_actius():
     resposta.headers["Cache-Control"] = "no-store"
     return resposta
 
-@tasques_bp.route("/tasques", methods=["GET"])
 def _data_iso(valor):
     """Accepta AAAA-MM-DD o DD/MM/AAAA i retorna una date (o None)."""
     text = str(valor or "").strip()[:10]
@@ -135,6 +134,7 @@ def _ocupacio_operaris(tasques):
                 ocupacio.setdefault(op, []).append(registre)
     return ocupacio
 
+@tasques_bp.route("/tasques", methods=["GET"])
 def vista_tasques():
     df_tasques = carregar_tasques()
     df_emb = carregar_embarcacions()
