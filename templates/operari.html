@@ -61,9 +61,35 @@
     <p id="cerca-comptador" class="text-xs text-slate-500 mt-1 px-1"></p>
   </div>
   <p id="cerca-buit" class="hidden bg-white rounded-xl border p-6 text-center text-slate-600 font-semibold">Cap tasca coincideix amb la cerca.</p>
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-    {% for t in tasques %}
-    <article class="bg-white border rounded-2xl shadow-sm p-4 space-y-4" id="tasca-{{ t.csv_index }}" data-cerca="{{ (t.Embarcació ~ ' ' ~ t.Titol_Tasca)|lower }}">
+  <style>
+    summary.vaixell-sum { list-style: none; }
+    summary.vaixell-sum::-webkit-details-marker { display: none; }
+    details.vaixell[open] > summary .vaixell-fletxa { transform: rotate(90deg); }
+    details.vaixell[open] > summary { border-bottom: 1px solid #e2e8f0; }
+  </style>
+  {% set grups = tasques|groupby('Embarcació') %}
+  <p class="text-sm font-bold text-slate-600 px-1">⛵ {{ grups|length }} embarcació{{ 's' if grups|length != 1 }} amb tasques · toca una embarcació per veure'n les tasques</p>
+  <div class="space-y-3" id="llista-vaixells">
+  {% for grup in grups %}
+  {% set n_urgents = grup.list|selectattr('Prioritat', 'equalto', 'Urgent')|list|length %}
+  {% set n_crono = grup.list|selectattr('crono_actiu_operari')|list|length %}
+  {% set n_recanvi = grup.list|selectattr('Estat', 'equalto', 'Esperant Recanvi')|list|length %}
+  <details class="vaixell bg-white border-2 border-blue-100 rounded-2xl shadow-sm overflow-hidden" data-vaixell="{{ grup.grouper|lower }}">
+    <summary class="vaixell-sum cursor-pointer select-none flex items-center justify-between gap-3 p-4 hover:bg-blue-50 transition">
+      <div class="min-w-0">
+        <p class="text-lg sm:text-xl font-extrabold text-blue-900 leading-tight truncate">⛵ {{ grup.grouper }}</p>
+        <p class="text-xs text-slate-500 mt-0.5">{{ grup.list|length }} tasca{{ 's' if grup.list|length != 1 }}</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+        {% if n_crono %}<span class="text-xs font-bold px-2 py-1 rounded-lg bg-green-100 text-green-800">🟢 En marxa</span>{% endif %}
+        {% if n_urgents %}<span class="text-xs font-bold px-2 py-1 rounded-lg bg-red-100 text-red-800">🔴 Urgent</span>{% endif %}
+        {% if n_recanvi %}<span class="text-xs font-bold px-2 py-1 rounded-lg bg-amber-100 text-amber-800">📦 Recanvi</span>{% endif %}
+        <span class="vaixell-fletxa text-blue-700 text-2xl font-bold transition-transform" aria-hidden="true">›</span>
+      </div>
+    </summary>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 p-3 sm:p-4 bg-slate-50">
+    {% for t in grup.list %}
+    <article class="bg-white border rounded-2xl shadow-sm p-4 space-y-4" id="tasca-{{ t.csv_index }}" data-cerca="{{ (t.Embarcació ~ ' ' ~ t.Titol_Tasca)|lower }}"{% if t.crono_actiu_operari %} data-crono-actiu="1"{% endif %}>
       <div class="space-y-3">
         <div class="text-center border-b border-slate-100 pb-3">
           <a href="{{ url_for('embarcacions.fitxa_embarcacio', nom=t.Embarcació) }}" class="inline-block text-xl sm:text-2xl font-extrabold text-blue-900 leading-tight underline decoration-blue-300 underline-offset-4 hover:text-blue-600" title="Veure fitxa de l’embarcació">⛵ {{ t.Embarcació }} <span class="text-sm">↗</span></a>
@@ -171,6 +197,9 @@
       </details>
     </article>
     {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
   </div>
   {% else %}
     <div class="bg-white rounded-xl border p-10 text-center shadow-sm"><p class="text-3xl mb-2">📋</p><p class="font-bold">No tens tasques visibles assignades.</p><p class="text-sm text-slate-500 mt-2">Les tasques han de tenir data d'inici, estar assignades al teu nom i no estar en Pressupost ni arxivades.</p></div>
@@ -365,39 +394,68 @@ async function eliminarMaterialPendent(form, event) {
 </script>
 <script>
 (function () {
+  const vaixells = Array.from(document.querySelectorAll('details.vaixell'));
+  if (!vaixells.length) return;
   const input = document.getElementById('cerca-tasques');
-  if (!input) return;
   const neteja = document.getElementById('cerca-neteja');
   const comptador = document.getElementById('cerca-comptador');
   const buit = document.getElementById('cerca-buit');
   const targetes = Array.from(document.querySelectorAll('article[data-cerca]'));
   const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
+  // Embarcacions obertes: es recorden mentre duri la sessió (després de desar o finalitzar una tasca la pàgina es recarrega).
+  const KEY = 'vaixellsOberts';
+  let oberts = new Set();
+  try { oberts = new Set(JSON.parse(sessionStorage.getItem(KEY) || '[]')); } catch (e) {}
+  const desar = () => { try { sessionStorage.setItem(KEY, JSON.stringify([...oberts])); } catch (e) {} };
+  const hash = decodeURIComponent(location.hash.replace('#', ''));
+
+  function obertPerDefecte(d) {
+    return oberts.has(d.dataset.vaixell)
+      || !!d.querySelector('[data-crono-actiu]')          // amb cronòmetre en marxa
+      || (hash && !!d.querySelector('[id="' + hash + '"]')) // tornant d'una acció sobre una tasca
+      || vaixells.length === 1;                            // només n'hi ha una
+  }
+  vaixells.forEach(d => { d.open = obertPerDefecte(d); });
+
+  vaixells.forEach(d => {
+    d.querySelector('summary').addEventListener('click', () => {
+      // El clic encara no ha canviat l'estat: el nou estat és el contrari
+      const id = d.dataset.vaixell;
+      if (d.open) oberts.delete(id); else oberts.add(id);
+      desar();
+    });
+  });
+
   function filtrar() {
-    const q = norm(input.value);
-    let visibles = 0;
+    const q = norm(input ? input.value : '');
+    let visibles = 0, embarcacions = 0;
     targetes.forEach(a => {
       const ok = !q || norm(a.dataset.cerca).includes(q);
       a.classList.toggle('hidden', !ok);
       if (ok) visibles++;
     });
-    neteja.classList.toggle('hidden', !q);
-    comptador.textContent = q ? `${visibles} de ${targetes.length} tasques` : '';
-    buit.classList.toggle('hidden', visibles > 0 || !q);
-    try { sessionStorage.setItem('cercaTasques', input.value); } catch (e) {}
+    vaixells.forEach(d => {
+      const n = d.querySelectorAll('article:not(.hidden)').length;
+      d.classList.toggle('hidden', n === 0);
+      if (n > 0) embarcacions++;
+      d.open = q ? n > 0 : obertPerDefecte(d);   // en cercar, s'obren les coincidències
+    });
+    if (neteja) neteja.classList.toggle('hidden', !q);
+    if (comptador) comptador.textContent = q ? `${embarcacions} embarcació(ns) · ${visibles} de ${targetes.length} tasques` : '';
+    if (buit) buit.classList.toggle('hidden', visibles > 0 || !q);
+    try { sessionStorage.setItem('cercaTasques', input ? input.value : ''); } catch (e) {}
   }
 
-  input.addEventListener('input', filtrar);
-  neteja.addEventListener('click', () => { input.value = ''; filtrar(); input.focus(); });
-
-  // Recupera la cerca si la pàgina es recarrega (p. ex. després de finalitzar una tasca)
-  try { input.value = sessionStorage.getItem('cercaTasques') || ''; } catch (e) {}
-  filtrar();
+  if (input) {
+    input.addEventListener('input', filtrar);
+    neteja.addEventListener('click', () => { input.value = ''; filtrar(); input.focus(); });
+    try { input.value = sessionStorage.getItem('cercaTasques') || ''; } catch (e) {}
+    filtrar();
+  }
 })();
 </script>
 {% endblock %}
-
-
 
 
 
