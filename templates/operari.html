@@ -206,7 +206,76 @@
         {% if e %}
         <details data-seccio="info" class="border border-slate-200 rounded-lg overflow-hidden">
           <summary class="cursor-pointer select-none flex items-center justify-between px-4 py-3 text-sm font-bold text-slate-800 hover:bg-blue-50"><span>📋 Informació embarcació</span><span aria-hidden="true">›</span></summary>
-          <div class="p-3 bg-slate-50">{% include '_info_embarcacio.html' %}</div>
+          <div class="p-3 bg-slate-50">
+          <div class="space-y-3 text-sm">
+            <section class="rounded-xl bg-white p-3 border space-y-1">
+              <h4 class="font-bold text-blue-900">📋 Dades de l'embarcació</h4>
+              <p><strong>Model:</strong> {{ e.Model_Barco or '—' }}</p>
+              <p><strong>Propietari:</strong> {{ e.Client_Propietari or '—' }}</p>
+              <p><strong>Matrícula:</strong> {{ e.Matricula or '—' }}</p>
+              <p><strong>Port:</strong> {{ e.Port or '—' }}</p>
+              <p><strong>Amarre:</strong> {{ e.Amarre or '—' }}</p>
+              <p><strong>Claus:</strong> {{ e.Claus or '—' }}</p>
+            </section>
+            <section class="rounded-xl bg-white p-3 border space-y-1">
+              <h4 class="font-bold text-blue-900">⚙️ Motorització</h4>
+              <p><strong>Marca:</strong> {{ e.Marca_Motor or '—' }}</p>
+              <p><strong>Model:</strong> {{ e.Model_Motor or '—' }}</p>
+              <p><strong>Núm. motors:</strong> {{ e.Num_Motors or '—' }}</p>
+              <p><strong>Núm. de sèrie:</strong> {{ e.Num_Serie_Motors or '—' }}</p>
+              <p><strong>Hores:</strong> {{ e.Hores_Motor or '—' }}</p>
+              <p><strong>Data de lectura:</strong> {{ e.Data_Hores or '—' }}</p>
+              {% set total_prop = (e.get('Num_Motors')|int) if e.get('Num_Motors') else 1 %}
+              {% for i in range(1, (total_prop if total_prop <= 4 else 4) + 1) %}
+              {% set suf = '' if i == 1 else '_' ~ i %}
+              {% set tipus = e.get('Tipus_Propulsio' ~ suf, '') %}
+              {% if tipus %}
+              <div class="mt-2 rounded-xl border p-3 space-y-1 {% if total_prop >= 2 and i == 1 %}border-red-400 bg-red-50{% elif total_prop >= 2 and i == total_prop %}border-emerald-400 bg-emerald-50{% else %}border-slate-200 bg-slate-50{% endif %}">
+                <p class="font-bold text-blue-900">⚙️ Propulsió motor {{ i }}{% if total_prop >= 2 and i == 1 %} · Babor{% elif total_prop >= 2 and i == total_prop %} · Estribor{% endif %}: {{ tipus }}</p>
+                <p><strong>Marca:</strong> {{ e.get('Marca_Propulsio' ~ suf) or '—' }}</p>
+                <p><strong>Model:</strong> {{ e.get('Model_Propulsio' ~ suf) or '—' }}</p>
+                <p><strong>Número de sèrie:</strong> {{ e.get('Serie_Propulsio' ~ suf) or '—' }}</p>
+                {% if tipus == 'Cues' %}
+                <p class="font-bold mt-2">🔩 Transom motor {{ i }}</p>
+                <p><strong>Marca:</strong> {{ e.get('Marca_Transom' ~ suf) or '—' }}</p>
+                <p><strong>Model:</strong> {{ e.get('Model_Transom' ~ suf) or '—' }}</p>
+                <p><strong>Número de sèrie:</strong> {{ e.get('Serie_Transom' ~ suf) or '—' }}</p>
+                {% endif %}
+              </div>
+              {% endif %}
+              {% endfor %}
+            </section>
+            {% if (e.get('Num_Generadors', '0')|int) > 0 or e.get('Marca_Generador') or e.get('Model_Generador') %}
+            <section class="rounded-xl bg-white p-3 border space-y-2">
+              <h4 class="font-bold text-blue-900">⚡ Generador</h4>
+              <p><strong>Marca:</strong> {{ e.get('Marca_Generador') or '—' }} · <strong>Model:</strong> {{ e.get('Model_Generador') or '—' }} · <strong>Nombre:</strong> {{ e.get('Num_Generadors') or '0' }}</p>
+              {% set series_generadors = (e.get('Series_Generadors') or '').split(' | ') %}
+              {% set hores_generadors = (e.get('Hores_Generadors') or '').split(' | ') %}
+              {% for i in range(e.get('Num_Generadors', '0')|int) %}
+                <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-3 space-y-1">
+                  <p class="font-bold">⚡ Generador {{ i+1 }}</p>
+                  <p><strong>Sèrie:</strong> {{ series_generadors[i] if i < series_generadors|length and series_generadors[i] else '—' }}</p>
+                  <p><strong>Hores:</strong> {{ hores_generadors[i] if i < hores_generadors|length and hores_generadors[i] else '—' }}</p>
+                </div>
+              {% endfor %}
+            </section>
+            {% endif %}
+            {% if e.Comentaris %}
+            <section class="rounded-xl bg-white p-3 border">
+              <h4 class="font-bold text-blue-900 mb-1">📝 Observacions</h4>
+              <p class="whitespace-pre-wrap">{{ e.Comentaris }}</p>
+            </section>
+            {% endif %}
+            {% if e.historial_hores_llista %}
+            <section class="rounded-xl bg-white p-3 border">
+              <h4 class="font-bold text-blue-900 mb-1">⏱️ Historial d'hores de motor</h4>
+              {% for h in e.historial_hores_llista %}
+                <p class="py-1 border-b last:border-0">{{ h.data }} — {{ h.hores }} h</p>
+              {% endfor %}
+            </section>
+            {% endif %}
+          </div>
+          </div>
         </details>
 
         <details data-seccio="docs" class="border border-slate-200 rounded-lg overflow-hidden">
