@@ -443,6 +443,10 @@ def vista_operari():
                 tasques_op.append(item)
 
     now_date = datetime.now().strftime("%Y-%m-%d")
+    # Dades de l'embarcació (info, documents, fotos i vídeos) per mostrar-les dins de cada tasca.
+    info_embarcacions = _info_embarcacions_per_tasques(tasques_op)
+    for item in tasques_op:
+        item["emb"] = info_embarcacions.get(str(item.get("Embarcació", "")).strip().casefold())
     grups_vaixells = _agrupar_tasques_per_embarcacio(tasques_op)
 
     # 🎯 ATENCIÓ: ARA CARREGA SEMPRE 'operari.html' PER AL PANELL MÒBIL D'OPERARIS
@@ -465,6 +469,26 @@ def vista_operari():
         
     return response
 
+
+def _info_embarcacions_per_tasques(tasques):
+    """Fitxa de cada embarcació que apareix a les tasques (clau: nom en minúscules)."""
+    from db import carregar_embarcacions
+    from routes.embarcacions import preparar_embarcacio_per_vista
+    noms = {str(t.get("Embarcació", "")).strip().casefold() for t in tasques}
+    resultat = {}
+    if not noms:
+        return resultat
+    try:
+        df = carregar_embarcacions()
+        if df.empty or "Nom" not in df.columns:
+            return resultat
+        for idx, fila in df.iterrows():
+            clau = str(fila.get("Nom", "")).strip().casefold()
+            if clau in noms and clau not in resultat:
+                resultat[clau] = preparar_embarcacio_per_vista(fila.to_dict(), int(idx))
+    except Exception as err:
+        print("⚠️ No s'ha pogut carregar la informació de les embarcacions:", err)
+    return resultat
 
 def _norm_text(valor):
     """Minúscules, sense accents ni espais sobrants (per comparar noms)."""
