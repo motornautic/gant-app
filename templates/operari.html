@@ -113,7 +113,7 @@
     <article class="bg-white border rounded-2xl shadow-sm p-4 space-y-4{% if not multi %} tasca-bloc{% endif %}" id="tasca-{{ t.csv_index }}"{% if not multi %} data-cerca="{{ (t.Embarcació ~ ' ' ~ t.Titol_Tasca)|lower }}"{% endif %}{% if t.crono_actiu_operari %} data-crono-actiu="1"{% endif %}>
       <div class="space-y-3">
         <div class="text-center border-b border-slate-100 pb-3">
-          <a href="{{ url_for('embarcacions.fitxa_embarcacio', nom=t.Embarcació) }}" class="inline-block text-xl sm:text-2xl font-extrabold text-blue-900 leading-tight underline decoration-blue-300 underline-offset-4 hover:text-blue-600" title="Veure fitxa de l’embarcació">⛵ {{ t.Embarcació }} <span class="text-sm">↗</span></a>
+          <p class="text-xl sm:text-2xl font-extrabold text-blue-900 leading-tight">⛵ {{ t.Embarcació }}</p>
           <h3 class="text-lg font-bold text-slate-900 mt-2">{{ t.Titol_Tasca }}</h3>
         </div>
         <div class="flex justify-center">
@@ -179,8 +179,8 @@
         {% endif %}
       </div>
 
-      <details class="border border-blue-200 rounded-xl bg-blue-50/50 overflow-hidden">
-        <summary class="cursor-pointer select-none text-center font-extrabold text-blue-900 py-3 px-4 hover:bg-blue-100 transition">🔽 Veure més · Material, hores i notes</summary>
+      <details class="veure-mes border border-blue-200 rounded-xl bg-blue-50/50 overflow-hidden">
+        <summary class="cursor-pointer select-none text-center font-extrabold text-blue-900 py-3 px-4 hover:bg-blue-100 transition">🔽 Veure més · Informació, documents, fotos, material i hores</summary>
         <div class="p-3 sm:p-4 space-y-3 bg-white">
           <div class="rounded-xl border p-3 space-y-3">
         <a href="{{ url_for('assistent_tecnic.vista_assistent_tasca', csv_index=t.csv_index) }}" class="flex items-center justify-between rounded-lg border border-blue-300 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-900"><span>🔧 Assistent Tècnic</span><span aria-hidden="true">›</span></a>
@@ -201,6 +201,109 @@
         {% endfor %}
         </div>
           </div>
+      {% set e = t.emb %}
+      <div class="rounded-xl border p-3 space-y-2">
+        {% if e %}
+        <details data-seccio="info" class="border border-slate-200 rounded-lg overflow-hidden">
+          <summary class="cursor-pointer select-none flex items-center justify-between px-4 py-3 text-sm font-bold text-slate-800 hover:bg-blue-50"><span>📋 Informació embarcació</span><span aria-hidden="true">›</span></summary>
+          <div class="p-3 bg-slate-50">{% include '_info_embarcacio.html' %}</div>
+        </details>
+
+        <details data-seccio="docs" class="border border-slate-200 rounded-lg overflow-hidden">
+          <summary class="cursor-pointer select-none flex items-center justify-between px-4 py-3 text-sm font-bold text-slate-800 hover:bg-blue-50"><span>📄 Documents i enllaços{% if e.enllacs_llista %} ({{ e.enllacs_llista|length }}){% endif %}</span><span aria-hidden="true">›</span></summary>
+          <div class="p-3 bg-slate-50 space-y-3 text-sm">
+            <p data-ok="doc" class="hidden rounded-lg bg-green-100 p-2 font-semibold text-green-900">✅ Document o enllaç afegit correctament.</p>
+            {% for doc in e.enllacs_llista %}
+              <a href="{{ doc.url }}" class="block text-blue-700 underline break-all" target="_blank" rel="noopener noreferrer">📄 {{ doc.titol }}</a>
+            {% else %}
+              <p class="text-slate-500">Encara no hi ha documents ni enllaços.</p>
+            {% endfor %}
+            <details class="border-t pt-3">
+              <summary class="cursor-pointer font-bold text-blue-800">➕ Afegir un PDF o un enllaç</summary>
+              <div class="mt-3 grid gap-3">
+                <form action="{{ url_for('embarcacions.afegir_document_fitxa') }}" method="POST" enctype="multipart/form-data" class="rounded-lg bg-white border p-3 space-y-2">
+                  <h4 class="font-bold">📄 Pujar un PDF</h4>
+                  <input type="hidden" name="nom_embarcacio" value="{{ e.Nom }}">
+                  <input type="hidden" name="tipus_doc" value="pdf">
+                  <input type="hidden" name="retorn" value="/operari#tasca-{{ t.csv_index }}">
+                  <label class="block">Títol (opcional)<input name="titol" type="text" maxlength="180" placeholder="Manual del motor" class="mt-1 w-full rounded border p-2"></label>
+                  <label class="block">Arxiu PDF (màx. 15 MB)<input name="pdf_file" type="file" accept=".pdf,application/pdf" required class="mt-1 block w-full text-xs"></label>
+                  <button type="submit" class="w-full rounded-lg bg-blue-700 p-2 font-bold text-white">Pujar PDF</button>
+                </form>
+                <form action="{{ url_for('embarcacions.afegir_document_fitxa') }}" method="POST" class="rounded-lg bg-white border p-3 space-y-2">
+                  <h4 class="font-bold">🔗 Afegir un enllaç web</h4>
+                  <input type="hidden" name="nom_embarcacio" value="{{ e.Nom }}">
+                  <input type="hidden" name="tipus_doc" value="url">
+                  <input type="hidden" name="retorn" value="/operari#tasca-{{ t.csv_index }}">
+                  <label class="block">Títol<input name="titol" type="text" maxlength="180" placeholder="Esquema elèctric" required class="mt-1 w-full rounded border p-2"></label>
+                  <label class="block">Adreça web<input name="url" type="url" placeholder="https://..." required class="mt-1 w-full rounded border p-2"></label>
+                  <button type="submit" class="w-full rounded-lg bg-emerald-700 p-2 font-bold text-white">Afegir enllaç</button>
+                </form>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details data-seccio="fotos" class="border border-slate-200 rounded-lg overflow-hidden">
+          <summary class="cursor-pointer select-none flex items-center justify-between px-4 py-3 text-sm font-bold text-slate-800 hover:bg-blue-50"><span>📷 Fotos i vídeos{% if e.fotos or e.videos %} ({{ e.fotos|length + e.videos|length }}){% endif %}</span><span aria-hidden="true">›</span></summary>
+          <div class="p-3 bg-slate-50 space-y-3 text-sm">
+            <p data-ok="foto" class="hidden rounded-lg bg-green-100 p-2 font-semibold text-green-900">✅ Fotografia guardada correctament amb la data i l'hora.</p>
+            <p data-ok="video" class="hidden rounded-lg bg-green-100 p-2 font-semibold text-green-900">✅ Vídeo guardat correctament.</p>
+            {% if e.fotos %}
+              <div class="grid grid-cols-2 gap-2">
+                {% for foto in e.fotos %}
+                  <a href="{{ foto }}" target="_blank" rel="noopener noreferrer"><img src="{{ foto }}" loading="lazy" alt="Fotografia de {{ e.Nom }}" class="w-full h-32 object-cover rounded-lg border"></a>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="text-slate-500">Encara no hi ha fotografies.</p>
+            {% endif %}
+            {% if e.videos %}
+              <div class="grid grid-cols-1 gap-3">
+                {% for video in e.videos %}
+                  <div class="rounded-lg border bg-white p-2 space-y-1">
+                    <video controls preload="none" playsinline class="w-full rounded-lg" src="{{ video }}"></video>
+                    <a href="{{ video }}" target="_blank" rel="noopener noreferrer" class="text-xs text-blue-700 underline">Obrir o descarregar vídeo</a>
+                  </div>
+                {% endfor %}
+              </div>
+            {% endif %}
+            <details class="border-t pt-3">
+              <summary class="cursor-pointer font-bold text-blue-800">➕ Afegir fotografies (amb data i hora)</summary>
+              <div class="mt-3 grid gap-3">
+                <form action="{{ url_for('embarcacions.pujar_foto_fitxa') }}" method="POST" enctype="multipart/form-data" class="rounded-lg bg-white border p-3 space-y-2">
+                  <input type="hidden" name="nom" value="{{ e.Nom }}">
+                  <input type="hidden" name="retorn" value="/operari#tasca-{{ t.csv_index }}">
+                  <label class="block font-semibold">📸 Fer una fotografia</label>
+                  <input type="file" name="foto" accept="image/*" capture="environment" required class="block w-full text-xs">
+                  <button type="submit" class="w-full bg-blue-700 text-white rounded-lg p-2 font-bold">Guardar fotografia amb data</button>
+                </form>
+                <form action="{{ url_for('embarcacions.pujar_foto_fitxa') }}" method="POST" enctype="multipart/form-data" class="rounded-lg bg-white border p-3 space-y-2">
+                  <input type="hidden" name="nom" value="{{ e.Nom }}">
+                  <input type="hidden" name="retorn" value="/operari#tasca-{{ t.csv_index }}">
+                  <label class="block font-semibold">📁 Triar foto de galeria o arxius</label>
+                  <input type="file" name="foto" accept="image/*" required class="block w-full text-xs">
+                  <button type="submit" class="w-full bg-slate-700 text-white rounded-lg p-2 font-bold">Pujar fotografia amb data existent</button>
+                </form>
+              </div>
+              <p class="text-xs text-slate-500 mt-2">JPG, PNG o WEBP, màxim 12 MB. Les fotos es guarden a la galeria de l'embarcació.</p>
+            </details>
+            <details class="border-t pt-3">
+              <summary class="cursor-pointer font-bold text-blue-800">🎬 Afegir un vídeo</summary>
+              <form action="{{ url_for('embarcacions.pujar_foto_fitxa') }}" method="POST" enctype="multipart/form-data" class="mt-3 rounded-lg border bg-white p-3 space-y-2">
+                <input type="hidden" name="nom" value="{{ e.Nom }}">
+                <input type="hidden" name="retorn" value="/operari#tasca-{{ t.csv_index }}">
+                <label class="block font-semibold">Seleccionar vídeo (MP4, MOV, WEBM · màxim 80 MB)</label>
+                <input type="file" name="video" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" required class="block w-full text-xs">
+                <button type="submit" class="w-full rounded-lg bg-indigo-700 p-2 font-bold text-white">🎬 Guardar vídeo</button>
+              </form>
+            </details>
+          </div>
+        </details>
+        {% else %}
+        <p class="text-sm text-slate-500 px-1">Aquesta embarcació encara no té fitxa a Embarcacions; no hi ha informació, documents ni fotos per mostrar.</p>
+        {% endif %}
+      </div>
       <div class="flex gap-2">
         {% if t.Estat == 'Finalitzada' %}
         <form action="{{ url_for('operari.reobrir_tasca') }}" method="POST" class="flex-1">
@@ -492,6 +595,24 @@ async function eliminarMaterialPendent(form, event) {
     neteja.addEventListener('click', () => { input.value = ''; filtrar(); input.focus(); });
     try { input.value = sessionStorage.getItem('cercaTasques') || ''; } catch (e) {}
     filtrar();
+  }
+
+  // Tornant d'una pujada (document, foto o vídeo): obre la tasca, "Veure més" i l'apartat corresponent.
+  const okPujada = new URLSearchParams(location.search).get('ok');
+  if (okPujada && hash) {
+    const art = document.getElementById(hash);
+    if (art) {
+      const dt = art.closest('details.tasca-llista'); if (dt) dt.open = true;
+      const dv = art.closest('details.vaixell'); if (dv) dv.open = true;
+      const mes = art.querySelector('details.veure-mes'); if (mes) mes.open = true;
+      const sec = art.querySelector('details[data-seccio="' + (okPujada === 'doc' ? 'docs' : 'fotos') + '"]');
+      if (sec) {
+        sec.open = true;
+        const msg = sec.querySelector('[data-ok="' + okPujada + '"]'); if (msg) msg.classList.remove('hidden');
+        setTimeout(() => sec.scrollIntoView({ block: 'center' }), 50);
+      }
+      history.replaceState(null, '', location.pathname + '#' + hash);   // en recarregar, no es repeteix
+    }
   }
 })();
 </script>
