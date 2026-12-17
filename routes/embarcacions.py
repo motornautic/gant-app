@@ -341,6 +341,34 @@ def vista_embarcacions():
     now_date = datetime.now().strftime("%Y-%m-%d")
     return render_template("embarcacions.html", cataleg_propulsio=_cataleg_propulsio(), cataleg_generadors=_cataleg_generadors(), embarcacions=llista_emb, clients_llista=sorted(llista_clients_noms), dic_motors=dic_motors, edit_idx=edit_idx, emb_edit=emb_edit, now_date=now_date, current_sort=sort_by)
 
+def preparar_embarcacio_per_vista(fila, idx):
+    """Dades d'una embarcació llestes per mostrar (fitxa i panell d'operari): historial, enllaços, fotos i vídeos."""
+    e = dict(fila)
+    e["csv_index"] = idx
+    e["historial_hores_llista"] = extreure_historial_hores_motor(e.get("Historial_Hores", ""))
+    e["enllacs_llista"] = extreure_enllacs(e.get("Enllacs", ""))
+    carpeta = secure_filename(str(e.get("Nom", "GENERAL")))
+    dir_fotos = os.path.join(current_app.config["UPLOAD_FOLDER"], carpeta)
+    fitxers = sorted(os.listdir(dir_fotos)) if os.path.isdir(dir_fotos) else []
+    e["fotos"] = [f"/uploads/{carpeta}/{f}" for f in fitxers if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))]
+    e["videos"] = [f"/uploads/{carpeta}/{f}" for f in fitxers if f.lower().endswith(EXTENSIONS_VIDEO)]
+    return e
+
+
+def _retorn_operari():
+    """Camí intern del panell d'operari on tornar després d'una pujada (només /operari...)."""
+    retorn = (request.form.get("retorn") or "").strip()
+    if re.fullmatch(r"/operari(?:[?#][^\s\\]*)?", retorn):
+        return retorn
+    return ""
+
+
+def _redirigir_retorn(retorn, ok):
+    base, _, ancora = retorn.partition("#")
+    separador = "&" if "?" in base else "?"
+    return redirect(f"{base}{separador}ok={ok}" + (f"#{ancora}" if ancora else ""))
+
+
 # FITXA INDIVIDUAL D'EMBARCACIÓ (NOMÉS CONSULTA)
 @embarcacions_bp.route("/embarcacions/fitxa", methods=["GET"])
 def fitxa_embarcacio():
@@ -361,23 +389,7 @@ def fitxa_embarcacio():
         abort(404)
 
     idx = int(coincidencies.index[0])
-    embarcacio = coincidencies.iloc[0].to_dict()
-    embarcacio["csv_index"] = idx
-    embarcacio["historial_hores_llista"] = extreure_historial_hores_motor(embarcacio.get("Historial_Hores", ""))
-    embarcacio["enllacs_llista"] = extreure_enllacs(embarcacio.get("Enllacs", ""))
-
-    carpeta = secure_filename(str(embarcacio.get("Nom", "GENERAL")))
-    dir_fotos = os.path.join(current_app.config["UPLOAD_FOLDER"], carpeta)
-    embarcacio["fotos"] = (
-        [f"/uploads/{carpeta}/{f}" for f in sorted(os.listdir(dir_fotos))
-         if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))]
-        if os.path.isdir(dir_fotos) else []
-    )
-    embarcacio["videos"] = (
-        [f"/uploads/{carpeta}/{f}" for f in sorted(os.listdir(dir_fotos))
-         if f.lower().endswith(EXTENSIONS_VIDEO)]
-        if os.path.isdir(dir_fotos) else []
-    )
+    embarcacio = preparar_embarcacio_per_vista(coincidencies.iloc[0].to_dict(), idx)
     return render_template("fitxa_embarcacio.html", e=embarcacio)
 
 
@@ -440,6 +452,9 @@ def afegir_document_fitxa():
         actual = ""
     df.at[idx, "Enllacs"] = f"{actual} | {entrada}" if actual else entrada
     guardar_embarcacions(df)
+    retorn = _retorn_operari()
+    if retorn:
+        return _redirigir_retorn(retorn, "doc")
     return redirect(url_for("embarcacions.fitxa_embarcacio", nom=nom_real, doc_ok=1) + "#documents-embarcacio")
 
 
@@ -460,6 +475,9 @@ def pujar_foto_fitxa():
     fitxer_video = request.files.get("video")
     if fitxer_video and fitxer_video.filename:
         guardar_video_embarcacio(fitxer_video, nom_real)
+        retorn = _retorn_operari()
+        if retorn:
+            return _redirigir_retorn(retorn, "video")
         return redirect(url_for("embarcacions.fitxa_embarcacio", nom=nom_real, video_ok=1) + "#fotografies-embarcacio")
 
     fitxer = request.files.get("foto")
@@ -497,6 +515,9 @@ def pujar_foto_fitxa():
     nom_fitxer = f"{moment_foto:%Y%m%d_%H%M%S}_{uuid4().hex[:10]}{extensio}"
     with open(os.path.join(desti, nom_fitxer), "wb") as f:
         f.write(dades_finals)
+    retorn = _retorn_operari()
+    if retorn:
+        return _redirigir_retorn(retorn, "foto")
     return redirect(url_for("embarcacions.fitxa_embarcacio", nom=nom_real, foto_ok=1) + "#fotografies-embarcacio")
 
 
@@ -913,221 +934,4 @@ def eliminar_embarcacio():
         df = df.drop(idx).reset_index(drop=True)
         guardar_embarcacions(df)
     return redirect(url_for("embarcacions.vista_embarcacions"))
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
