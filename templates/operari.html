@@ -51,6 +51,35 @@
   </details>
 
   {% if tasques %}
+  <style>
+    #cal-graella .cal-d { position: relative; height: 44px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; font-size: 14px; font-weight: 600; color: #0f172a; cursor: pointer; }
+    #cal-graella .cal-d:hover { background: #e0f2fe; }
+    #cal-graella .cal-cap { background: #f1f5f9; color: #94a3b8; }
+    #cal-graella .cal-ocupat { background: #fde047; border-color: #facc15; color: #422006; font-weight: 800; }
+    #cal-graella .cal-ocupat:hover { background: #facc15; }
+    #cal-graella .cal-avui { box-shadow: 0 0 0 2px #1e3a8a inset; }
+    #cal-graella .cal-sel { outline: 3px solid #2563eb; outline-offset: 1px; }
+    #cal-graella .cal-n { position: absolute; right: 3px; bottom: 1px; font-size: 10px; font-weight: 800; color: #7c2d12; }
+  </style>
+  <details id="cal-operari" class="bg-white border-2 border-yellow-200 rounded-2xl shadow-sm overflow-hidden">
+    <summary class="cursor-pointer select-none flex items-center justify-between gap-3 p-4 hover:bg-yellow-50">
+      <span class="font-extrabold text-slate-800">📅 Calendari · dies amb tasques{% if operari_sel %} <span class="text-slate-500 font-semibold">({{ operari_sel }})</span>{% endif %}</span>
+      <span class="text-xs font-semibold text-slate-500 shrink-0">🟡 ocupat · ⬜ lliure</span>
+    </summary>
+    <div class="p-3 sm:p-4 border-t border-slate-200 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <button type="button" id="cal-prev" class="rounded-lg border px-4 py-2 font-bold text-blue-900" aria-label="Mes anterior">‹</button>
+        <div class="text-center">
+          <strong id="cal-titol" class="text-lg capitalize text-blue-900"></strong>
+          <button type="button" id="cal-avui" class="block mx-auto text-xs font-bold text-blue-700 underline">Avui</button>
+        </div>
+        <button type="button" id="cal-next" class="rounded-lg border px-4 py-2 font-bold text-blue-900" aria-label="Mes següent">›</button>
+      </div>
+      <div id="cal-graella" class="grid grid-cols-7 gap-1 text-center"></div>
+      <p class="text-xs text-slate-500">🟡 Dia amb tasques assignades (finalitzades no compten). Sense color = lliure. Toca un dia per veure'n el detall.</p>
+      <div id="cal-detall" class="hidden rounded-xl border border-yellow-300 bg-yellow-50 p-3 text-sm space-y-1"></div>
+    </div>
+  </details>
   <div class="sticky top-0 z-20 bg-slate-100/95 backdrop-blur py-2">
     <div class="relative">
       <input id="cerca-tasques" type="search" inputmode="search" autocomplete="off"
@@ -683,6 +712,85 @@ async function eliminarMaterialPendent(form, event) {
       history.replaceState(null, '', location.pathname + '#' + hash);   // en recarregar, no es repeteix
     }
   }
+})();
+</script>
+<script>
+// Calendari de l'operari: dies amb tasques assignades en groc.
+(function () {
+  const TASQUES = [
+  {% for t in tasques %}{% if t.Estat != 'Finalitzada' %}{ i: {{ (t.Data_Inici or '')|tojson }}, f: {{ (t.Data_Fi or '')|tojson }}, t: {{ (t.Titol_Tasca or '')|tojson }}, e: {{ (t.Embarcació or '')|tojson }}, x: {{ t.csv_index|int }} },
+  {% endif %}{% endfor %}
+  ];
+  const graella = document.getElementById('cal-graella');
+  if (!graella) return;
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const parse = s => {
+    s = String(s || '').trim().slice(0, 10);
+    let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+    m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s); if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+    return null;
+  };
+  const vis = d => pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear();
+
+  // dia (AAAA-MM-DD) -> tasques d'aquell dia
+  const perDia = {};
+  TASQUES.forEach(t => {
+    const ini = parse(t.i); if (!ini) return;
+    let fi = parse(t.f) || ini; if (fi < ini) fi = ini;
+    const limit = new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + 366); if (fi > limit) fi = limit;
+    for (let d = new Date(ini); d <= fi; d.setDate(d.getDate() + 1)) (perDia[iso(d)] = perDia[iso(d)] || []).push(t);
+  });
+
+  const avui = new Date(); const avuiIso = iso(avui);
+  let ref = new Date(avui.getFullYear(), avui.getMonth(), 1), triat = '';
+  const titol = document.getElementById('cal-titol'), detall = document.getElementById('cal-detall');
+
+  function obrirTasca(id) {
+    const art = document.getElementById('tasca-' + id); if (!art) return;
+    const dv = art.closest('details.vaixell'); if (dv) dv.open = true;
+    const dt = art.closest('details.tasca-llista'); if (dt) dt.open = true;
+    art.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function mostraDetall(k) {
+    triat = k; const llista = perDia[k] || [];
+    detall.classList.remove('hidden'); detall.innerHTML = '';
+    const cap = document.createElement('p'); cap.className = 'font-bold text-slate-800';
+    cap.textContent = '📅 ' + vis(parse(k)) + (llista.length ? ' · ' + llista.length + ' tasca' + (llista.length > 1 ? 's' : '') : ''); detall.appendChild(cap);
+    if (!llista.length) { const p = document.createElement('p'); p.textContent = '✅ Dia lliure: cap tasca assignada.'; detall.appendChild(p); }
+    llista.forEach(t => {
+      const a = document.createElement('a'); a.href = '#tasca-' + t.x; a.className = 'block underline text-blue-800 font-semibold';
+      a.textContent = '⛵ ' + t.e + ' — ' + t.t;
+      a.addEventListener('click', ev => { ev.preventDefault(); obrirTasca(t.x); });
+      detall.appendChild(a);
+    });
+    dibuixa();
+  }
+
+  function dibuixa() {
+    titol.textContent = new Intl.DateTimeFormat('ca-ES', { month: 'long', year: 'numeric' }).format(ref);
+    graella.innerHTML = '';
+    ['Dl', 'Dt', 'Dc', 'Dj', 'Dv', 'Ds', 'Dg'].forEach(n => { const e = document.createElement('span'); e.className = 'text-xs font-bold text-slate-500 py-1'; e.textContent = n; graella.appendChild(e); });
+    const desfas = (ref.getDay() + 6) % 7, dies = new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate();
+    for (let i = 0; i < desfas; i++) graella.appendChild(document.createElement('span'));
+    for (let n = 1; n <= dies; n++) {
+      const d = new Date(ref.getFullYear(), ref.getMonth(), n), k = iso(d), llista = perDia[k] || [];
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.dataset.dia = k;
+      b.className = 'cal-d' + (llista.length ? ' cal-ocupat' : '') + ((d.getDay() === 0 || d.getDay() === 6) && !llista.length ? ' cal-cap' : '') + (k === avuiIso ? ' cal-avui' : '') + (k === triat ? ' cal-sel' : '');
+      b.setAttribute('aria-label', vis(d) + (llista.length ? ', ' + llista.length + ' tasques' : ', lliure'));
+      if (llista.length > 1) { const c = document.createElement('span'); c.className = 'cal-n'; c.textContent = llista.length; b.appendChild(c); }
+      b.addEventListener('click', () => mostraDetall(k));
+      graella.appendChild(b);
+    }
+  }
+
+  document.getElementById('cal-prev').addEventListener('click', () => { ref = new Date(ref.getFullYear(), ref.getMonth() - 1, 1); dibuixa(); });
+  document.getElementById('cal-next').addEventListener('click', () => { ref = new Date(ref.getFullYear(), ref.getMonth() + 1, 1); dibuixa(); });
+  document.getElementById('cal-avui').addEventListener('click', () => { ref = new Date(avui.getFullYear(), avui.getMonth(), 1); dibuixa(); mostraDetall(avuiIso); });
+  dibuixa();
+  // En pantalles grans el calendari surt obert; al mòbil, plegat per no allargar la pàgina.
+  try { document.getElementById('cal-operari').open = window.matchMedia('(min-width: 1024px)').matches; } catch (e) {}
 })();
 </script>
 {% endblock %}
