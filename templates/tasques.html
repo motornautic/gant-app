@@ -174,31 +174,35 @@
 </details>
 
 <!-- TAULER KANBAN DE TARGETES -->
-<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 transition-all duration-300" id="kanban-grid">
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 transition-all duration-300" id="kanban-grid">
     {% set estats_config = [
-        ('Pressupost', 'bg-purple-100 text-purple-900', 'border-purple-400'),
-        ('Pendent', 'bg-slate-200 text-slate-800', 'border-slate-300'),
-        ('En Curs', 'bg-blue-100 text-blue-900', 'border-blue-400'),
-        ('Esperant Recanvi', 'bg-amber-100 text-amber-900', 'border-amber-400'),
-        ('Finalitzada', 'bg-emerald-100 text-emerald-900', 'border-emerald-400')
+        ('Pressupost', 'Pressupost', 'bg-purple-100 text-purple-900', 'border-purple-400'),
+        ('Pendent', 'Pendent', 'bg-slate-200 text-slate-800', 'border-slate-300'),
+        ('Pendent', 'Pendents sense data inici', 'bg-amber-100 text-amber-900', 'border-amber-400'),
+        ('En Curs', 'En Curs', 'bg-blue-100 text-blue-900', 'border-blue-400'),
+        ('Esperant Recanvi', 'Esperant Recanvi', 'bg-amber-100 text-amber-900', 'border-amber-400'),
+        ('Finalitzada', 'Finalitzada', 'bg-emerald-100 text-emerald-900', 'border-emerald-400')
     ] %}
 
-    {% for estat, header_color, border_color in estats_config %}
-    <div class="columna-kanban bg-slate-100/70 p-3 rounded-xl border flex flex-col h-full min-h-[450px]" data-estat="{{ estat }}">
+    {% for estat, titol_columna, header_color, border_color in estats_config %}
+    {% set sense_data_col = (titol_columna == 'Pendents sense data inici') %}
+    <div class="columna-kanban bg-slate-100/70 p-3 rounded-xl border flex flex-col h-full min-h-[450px]" data-estat="{{ estat }}" data-columna="{{ 'SenseData' if sense_data_col else estat }}">
         
+        {# "Pendent" es reparteix en dues columnes: amb data d'inici i sense. #}
         {% set tasques_estat = [] %}
         {% for t in tasques %}
-            {% if t.Estat == estat %}{% set _ = tasques_estat.append(t) %}{% endif %}
+            {% if t.Estat == estat and (estat != 'Pendent' or (not t.Data_Inici) == sense_data_col) %}{% set _ = tasques_estat.append(t) %}{% endif %}
         {% endfor %}
 
         <div class="flex justify-between items-center p-2 rounded-lg {{ header_color }} font-bold text-xs mb-3 shadow-sm">
             <span>
                 {% if estat == 'Pressupost' %}💶
+                {% elif estat == 'Pendent' and sense_data_col %}🗓️
                 {% elif estat == 'Pendent' %}⏳
                 {% elif estat == 'En Curs' %}🔧
                 {% elif estat == 'Esperant Recanvi' %}📦
                 {% elif estat == 'Finalitzada' %}✅{% endif %}
-                {{ estat }}
+                {{ titol_columna }}
             </span>
             <span class="bg-white/80 text-slate-800 px-2 py-0.5 rounded-full text-[10px] comptador-columna">
                 {{ tasques_estat|length }}
@@ -222,6 +226,9 @@
                         <p class="font-extrabold text-blue-900 text-xs break-words">⛵ {{ t.Embarcació }}</p>
                         <p class="font-bold text-slate-900 text-xs break-words">🔧 {{ t.Titol_Tasca }}</p>
                         <p class="text-[11px] text-slate-600 break-words">👷 {{ t.Operari if t.Operari else 'Sense assignar' }}</p>
+                        {% if t.Data_Creacio %}{% set cp = t.Data_Creacio.split('-') %}
+                        <p class="text-[11px] text-slate-500">📝 Oberta el {% if cp|length == 3 %}{{ cp[2] }}/{{ cp[1] }}/{{ cp[0] }}{% else %}{{ t.Data_Creacio }}{% endif %}</p>
+                        {% endif %}
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold">
                           <span class="inline-flex items-center gap-1.5 text-blue-800">
                             🎯 Previsió: {% if t.te_estimacio %}{{ t.hores_estimades_visual }} h{% else %}Sense previsió{% endif %}
@@ -952,12 +959,14 @@ function filtrarVistaEstat(estatDemanat) {
     }
 
     if (estatDemanat === 'TOTS') {
-        grid.className = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 transition-all duration-300";
+        grid.className = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 transition-all duration-300";
         columnes.forEach(col => col.classList.remove('hidden'));
     } else {
-        grid.className = "grid grid-cols-1 gap-4 transition-all duration-300 max-w-2xl mx-auto";
+        grid.className = estatDemanat === 'Pendent'
+            ? "grid grid-cols-1 md:grid-cols-2 gap-4 transition-all duration-300"
+            : "grid grid-cols-1 gap-4 transition-all duration-300 max-w-2xl mx-auto";
         columnes.forEach(col => {
-            if (col.dataset.estat === estatDemanat) {
+            if (col.dataset.estat === estatDemanat) {   // "Pendent" mostra les dues columnes
                 col.classList.remove('hidden');
             } else {
                 col.classList.add('hidden');
@@ -1078,12 +1087,38 @@ function filtrarVistaEstat(estatDemanat) {
     formulari.querySelectorAll('input[name="data_inici"], input[name="data_fi"]').forEach(ocult => {
       const d0 = parse(ocult.value);
       const vis = document.createElement('input');
-      vis.type = 'text'; vis.readOnly = true; vis.autocomplete = 'off'; vis.placeholder = 'dd/mm/aaaa';
+      vis.type = 'text'; vis.inputMode = 'numeric'; vis.maxLength = 10; vis.autocomplete = 'off'; vis.placeholder = 'dd/mm/aaaa';
       vis.className = ocult.className + ' cursor-pointer'; vis.value = d0 ? visual(d0) : '';
       vis.setAttribute('aria-label', ocult.name === 'data_fi' ? 'Data fi prevista' : 'Data inici');
       ocult.type = 'hidden'; ocult.parentNode.insertBefore(vis, ocult);
       vis.addEventListener('click', () => obrir(vis, ocult, ctx));
-      vis.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); obrir(vis, ocult, ctx); } });
+      // Es pot escriure a mà (dd/mm/aaaa, també amb - o . o sense separadors); el calendari segueix funcionant en clicar.
+      const llegir = t => {
+        t = t.trim(); if (!t) return '';
+        let m = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/.exec(t) || /^(\d{2})(\d{2})(\d{4})$/.exec(t);
+        if (!m) return null;
+        const a = m[3].length === 2 ? 2000 + +m[3] : +m[3], d = new Date(a, +m[2] - 1, +m[1]);
+        return (d.getFullYear() === a && d.getMonth() === +m[2] - 1 && d.getDate() === +m[1]) ? iso(d) : null;
+      };
+      const validar = final => {
+        const r = llegir(vis.value);
+        if (r === null) {
+          if (final) { vis.setCustomValidity('Data no vàlida. Escriu-la així: dd/mm/aaaa'); vis.classList.add('border-red-500'); }
+          else { vis.setCustomValidity(''); vis.classList.remove('border-red-500'); }
+          return;
+        }
+        vis.setCustomValidity(''); vis.classList.remove('border-red-500');
+        if (ocult.value !== r) { ocult.value = r; ocult.dispatchEvent(new Event('change', { bubbles: true })); }
+        if (final && r) vis.value = visual(parse(r));
+      };
+      vis.addEventListener('input', () => {
+        if (obert) tancar();
+        const r = llegir(vis.value);
+        if (r !== null) validar(false); else vis.setCustomValidity('Data no vàlida. Escriu-la així: dd/mm/aaaa');
+      });
+      vis.addEventListener('blur', () => validar(true));
+      if (vis.form) vis.form.addEventListener('submit', () => validar(true), true);
+      vis.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventDefault(); obrir(vis, ocult, ctx); } });
     });
   };
 })();
