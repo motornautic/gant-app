@@ -380,6 +380,33 @@
         aplicarSuperposicioCapDeSetmana();
         injectarGradientsSVG(gradientsToCreate);
         activarDobleClicEnBarres();
+        centrarBarresCercades();
+    }
+
+    // Quan es cerca una embarcació, desplaça el Gantt perquè les seves tasques quedin al centre.
+    function centrarBarresCercades() {
+        const text = (document.getElementById("filtreBarco").value || "").trim();
+        if (!text) return;
+        setTimeout(() => {
+            const cont = document.getElementById("gantt-container");
+            if (!cont) return;
+            const base = cont.getBoundingClientRect();
+            let min = Infinity, max = -Infinity;
+            document.querySelectorAll("#gantt .bar-wrapper").forEach(w => {
+                const id = String(w.getAttribute("data-id") || "");
+                if (id.startsWith("dummy_")) return;
+                const r = w.querySelector(".bar") ? w.querySelector(".bar").getBoundingClientRect() : w.getBoundingClientRect();
+                if (!r.width) return;
+                const esq = r.left - base.left + cont.scrollLeft;
+                const dre = r.right - base.left + cont.scrollLeft;
+                if (esq < min) min = esq;
+                if (dre > max) max = dre;
+            });
+            if (min === Infinity) return;
+            // Si totes les tasques hi caben, centra el conjunt; si no, centra la primera.
+            const centre = (max - min) <= cont.clientWidth * 0.9 ? (min + max) / 2 : min + 60;
+            cont.scrollTo({ left: Math.max(0, centre - cont.clientWidth / 2), behavior: "smooth" });
+        }, 350);
     }
 
     function activarDobleClicEnBarres() {
