@@ -366,32 +366,9 @@ def vista_operari():
     confirm_idx = request.args.get("confirm_idx", type=int)
     edit_reg_info = {"task_idx": request.args.get("edit_task_idx", type=int), "reg_idx": request.args.get("edit_reg_idx", type=int)}
     
-    df_articles = carregar_articles()
+    # El catàleg d'articles ja no es carrega aquí: la plantilla del panell no el fa servir
+    # (el desplegable de material viu a la pàgina de detall) i llegir-lo sencer feia lent el panell.
     llista_articles = []
-    if not df_articles.empty:
-        for _, row in df_articles.iterrows():
-            ref = str(row.get("Ref", "")).strip()
-            ref_int = str(row.get("Ref_Interna", "")).strip()
-            desc = str(row.get("Descripcio", "")).strip()
-            stock = str(row.get("Stock", "0")).strip()
-            ubicacio = str(row.get("Ubicacio", "")).strip()
-            
-            if ref:
-                etiqueta = ref
-                if ref_int: etiqueta += f" (INT: {ref_int})"
-                if desc: etiqueta += f" - {desc}"
-                
-                detalls_extra = []
-                if stock: detalls_extra.append(f"Stock: {stock}")
-                if ubicacio: detalls_extra.append(f"Ubicació: {ubicacio}")
-                
-                if detalls_extra:
-                    etiqueta += f" [{ ' | '.join(detalls_extra) }]"
-                
-                llista_articles.append({
-                    "ref": ref,
-                    "etiqueta": etiqueta
-                })
 
     df_tasques = carregar_tasques()
     tasques_op = []
