@@ -5,43 +5,55 @@ from db import carregar_articles, guardar_articles
 
 articles_bp = Blueprint('articles', __name__)
 
+ARTICLES_PER_PAGINA = 50
+
 @articles_bp.route("/articles", methods=["GET"])
 def vista_articles():
     df = carregar_articles()
-    
+
     # Assegurar que les noves columnes existeixin
     for col in ["Stock", "Ubicacio"]:
         if col not in df.columns:
             df[col] = ""
 
     cerca = request.args.get("cerca", "").strip().lower()
-    
+    pagina = request.args.get("pagina", 1, type=int) or 1
+    total_catalog = len(df)
+
+    # Cerca vectoritzada (tot d'un cop, sense recórrer fila a fila): cada paraula
+    # ha de sortir a la referència, la ref. interna, la descripció o la ubicació.
+    if cerca and not df.empty:
+        text = (df["Ref"].astype(str) + " " + df["Ref_Interna"].astype(str) + " "
+                + df["Descripcio"].astype(str) + " " + df["Ubicacio"].astype(str)).str.lower()
+        coincideix = pd.Series(True, index=df.index)
+        for paraula in cerca.split():
+            coincideix &= text.str.contains(paraula, regex=False)
+        df = df[coincideix]
+
+    # Paginació: només es construeixen i s'envien les files de la pàgina actual.
+    total = len(df)
+    pagines = max(1, -(-total // ARTICLES_PER_PAGINA))
+    pagina = min(max(pagina, 1), pagines)
+    inici = (pagina - 1) * ARTICLES_PER_PAGINA
+    tros = df.iloc[inici:inici + ARTICLES_PER_PAGINA]
+
     articles = []
-    if not df.empty:
-        for idx, row in df.iterrows():
-            ref = str(row.get("Ref", "")).strip()
-            ref_int = str(row.get("Ref_Interna", "")).strip()
-            desc = str(row.get("Descripcio", "")).strip()
-            stock = str(row.get("Stock", "")).strip()
-            ubicacio = str(row.get("Ubicacio", "")).strip()
-            
-            if cerca:
-                if (cerca not in ref.lower() and 
-                    cerca not in ref_int.lower() and 
-                    cerca not in desc.lower() and 
-                    cerca not in ubicacio.lower()):
-                    continue
-            
-            articles.append({
-                "csv_index": idx,
-                "ref": ref,
-                "ref_interna": ref_int,
-                "descripcio": desc,
-                "stock": stock if stock else "0",
-                "ubicacio": ubicacio if ubicacio else "-"
-            })
-            
-    return render_template("articles.html", articles=articles, cerca=cerca)
+    for idx, ref, ref_int, desc, stock, ubicacio in zip(
+            tros.index, tros["Ref"], tros["Ref_Interna"], tros["Descripcio"], tros["Stock"], tros["Ubicacio"]):
+        stock = str(stock).strip()
+        ubicacio = str(ubicacio).strip()
+        articles.append({
+            "csv_index": idx,                      # posició real a la taula completa (per eliminar)
+            "ref": str(ref).strip(),
+            "ref_interna": str(ref_int).strip(),
+            "descripcio": str(desc).strip(),
+            "stock": stock if stock else "0",
+            "ubicacio": ubicacio if ubicacio else "-",
+        })
+
+    return render_template("articles.html", articles=articles, cerca=cerca, pagina=pagina, pagines=pagines,
+                           total=total, total_catalog=total_catalog,
+                           primer=(inici + 1) if total else 0, ultim=inici + len(articles))
 
 @articles_bp.route("/afegir_article", methods=["POST"])
 def afegir_article():
@@ -72,7 +84,10 @@ def eliminar_article():
     if 0 <= idx < len(df):
         df = df.drop(index=idx).reset_index(drop=True)
         guardar_articles(df)
-    return redirect(url_for("articles.vista_articles"))
+    # Torna a la mateixa cerca i pàgina on eres (url_for ignora els valors buits).
+    return redirect(url_for("articles.vista_articles",
+                            cerca=request.form.get("cerca") or None,
+                            pagina=request.form.get("pagina", type=int) or None))
 
 @articles_bp.route("/importar_articles", methods=["POST"])
 def importar_articles():
