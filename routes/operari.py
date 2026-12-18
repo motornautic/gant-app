@@ -442,6 +442,23 @@ def vista_operari():
                 item["fotos"] = fotos
                 tasques_op.append(item)
 
+    # Tasques assignades a l'operari però encara sense data d'inici (no surten a la llista principal).
+    sense_data = []
+    if not df_tasques.empty and operari_sel:
+        for idx, row in df_tasques.iterrows():
+            assignats = [op.strip() for op in str(row.get("Operari", "")).split(",") if op.strip()]
+            estat_sd = str(row.get("Estat", "")).strip()
+            if (operari_sel in assignats and estat_sd not in ["Arxivada", "Pressupost", "Finalitzada"]
+                    and str(row.get("Data_Inici", "")).strip() == ""):
+                sense_data.append({
+                    "csv_index": idx,
+                    "Embarcació": str(row.get("Embarcació", "")).strip(),
+                    "Titol_Tasca": str(row.get("Titol_Tasca", "")).strip(),
+                    "Estat": estat_sd,
+                    "Prioritat": str(row.get("Prioritat", "")).strip(),
+                })
+        sense_data.sort(key=lambda x: (x["Prioritat"] != "Urgent", _norm_text(x["Embarcació"]), _norm_text(x["Titol_Tasca"])))
+
     now_date = datetime.now().strftime("%Y-%m-%d")
     # Dades de l'embarcació (info, documents, fotos i vídeos) per mostrar-les dins de cada tasca.
     info_embarcacions = _info_embarcacions_per_tasques(tasques_op)
@@ -457,6 +474,7 @@ def vista_operari():
         perfil=perfil_data, 
         tasques=tasques_op, 
         grups_vaixells=grups_vaixells,
+        sense_data=sense_data,
         confirm_idx=confirm_idx, 
         edit_reg_info=edit_reg_info, 
         articles=llista_articles, 
