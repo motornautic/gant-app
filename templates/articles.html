@@ -79,6 +79,10 @@
                 {% endif %}
             </form>
 
+            <p class="text-xs text-slate-500 font-medium">
+                {% if total %}Mostrant <strong>{{ primer }}–{{ ultim }}</strong> de <strong>{{ total }}</strong>{% if cerca %} resultats (catàleg: {{ total_catalog }}){% else %} articles{% endif %}{% else %}Cap resultat{% endif %}
+            </p>
+
             <div class="overflow-x-auto border rounded-xl">
                 <table class="w-full text-left border-collapse">
                     <thead>
@@ -106,6 +110,8 @@
                             <td class="p-2.5 text-center">
                                 <form action="/eliminar_article" method="POST" onsubmit="return confirm('Segur que vols eliminar aquest article?');" class="inline">
                                     <input type="hidden" name="csv_index" value="{{ art.csv_index }}">
+                                    <input type="hidden" name="cerca" value="{{ cerca }}">
+                                    <input type="hidden" name="pagina" value="{{ pagina }}">
                                     <button type="submit" class="text-slate-400 hover:text-red-600 font-bold p-1" title="Eliminar Article">
                                         🗑️
                                     </button>
@@ -122,6 +128,23 @@
                     </tbody>
                 </table>
             </div>
+
+            {% if pagines > 1 %}
+            <nav class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold" aria-label="Paginació">
+                {% if pagina > 1 %}
+                <a href="{{ url_for('articles.vista_articles', cerca=cerca or None, pagina=pagina-1) }}" class="px-3 py-2 rounded-lg border bg-white hover:bg-slate-100 text-slate-700">← Anterior</a>
+                {% else %}<span class="px-3 py-2 rounded-lg border bg-slate-50 text-slate-300">← Anterior</span>{% endif %}
+
+                <span class="text-slate-600">Pàgina {{ pagina }} de {{ pagines }}
+                    {% if pagina > 1 %}<a href="{{ url_for('articles.vista_articles', cerca=cerca or None) }}" class="ml-2 underline text-blue-700">primera</a>{% endif %}
+                    {% if pagina < pagines %}<a href="{{ url_for('articles.vista_articles', cerca=cerca or None, pagina=pagines) }}" class="ml-2 underline text-blue-700">última</a>{% endif %}
+                </span>
+
+                {% if pagina < pagines %}
+                <a href="{{ url_for('articles.vista_articles', cerca=cerca or None, pagina=pagina+1) }}" class="px-3 py-2 rounded-lg border bg-white hover:bg-slate-100 text-slate-700">Següent →</a>
+                {% else %}<span class="px-3 py-2 rounded-lg border bg-slate-50 text-slate-300">Següent →</span>{% endif %}
+            </nav>
+            {% endif %}
 
         </div>
 
